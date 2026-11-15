@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from logging.config import fileConfig
 from pathlib import Path
@@ -28,7 +29,10 @@ if config.config_file_name is not None:
 
 # Use the same database configuration as the application.
 settings = get_settings()
-database_url = settings.database_url
+database_url = (
+    os.getenv("DATABASE_MIGRATION_URL")
+    or settings.database_url
+)
 
 if not database_url:
     raise RuntimeError(

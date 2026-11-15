@@ -5,9 +5,19 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 
 import pandas as pd
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
+
+try:
+    for secret_name, secret_value in st.secrets.items():
+        if isinstance(secret_value, (str, int, float, bool)):
+            os.environ.setdefault(str(secret_name), str(secret_value))
+except StreamlitSecretNotFoundError:
+    pass
+
 from business_analyst.auth_ui import (
     render_authentication_and_workspace_selector,
 )
@@ -15,6 +25,7 @@ from business_analyst.analysis.dashboard import render_analysis_dashboard
 from business_analyst.cleaning.comparison import compare_quality
 from business_analyst.cleaning.dashboard import render_cleaning_dashboard
 from business_analyst.config import get_settings
+from business_analyst.database import check_database_connection
 from business_analyst.exceptions import IngestionError
 from business_analyst.ingestion import DataIngestionService
 from business_analyst.insights.dashboard import render_insight_dashboard
@@ -32,6 +43,7 @@ from business_analyst.security import (
     validate_filename,
     validate_upload_size,
 )
+from business_analyst.security.limits import ResourceLimits
 from business_analyst.synthetic_data import retail_sales_csv_bytes
 from business_analyst.workflow import (
     WorkflowStage,
@@ -58,7 +70,19 @@ st.set_page_config(
     layout="wide",
 )
 
+if not check_database_connection():
+    st.error(
+        "The application database is temporarily unavailable. "
+        "Please try again later."
+    )
+    st.stop()
+
 settings = get_settings()
+resource_limits = ResourceLimits(
+    max_upload_bytes=settings.max_upload_size_mb * 1024 * 1024,
+    max_rows=settings.max_rows,
+    max_columns=settings.max_columns,
+)
 ingestion_service = DataIngestionService(settings)
 
 
@@ -309,7 +333,7 @@ with demo_column:
             demo_filename = validate_filename(
                 "synthetic_retail_sales.csv"
             )
-            validate_upload_size(len(demo_bytes))
+            validate_upload_size(len(demo_bytes), resource_limits)
 
             # Clear stale results when replacing the current dataset.
             clear_dataset_state()
@@ -354,7 +378,7 @@ if uploaded_file is not None and can_edit:
         require_editor_access()
 
         uploaded_filename = validate_filename(uploaded_file.name)
-        validate_upload_size(uploaded_file.size)
+        validate_upload_size(uploaded_file.size, resource_limits)
 
     except WorkspacePermissionError:
         st.error("Owner or editor permission is required.")
@@ -415,7 +439,7 @@ if file_bytes is not None and filename is not None and can_edit:
 
                 # Revalidate at the processing boundary.
                 safe_filename = validate_filename(filename)
-                validate_upload_size(len(file_bytes))
+                validate_upload_size(len(file_bytes), resource_limits)
 
                 with st.spinner("Validating and loading dataset..."):
                     ingestion_result = ingestion_service.ingest(
@@ -426,7 +450,8 @@ if file_bytes is not None and filename is not None and can_edit:
 
                 # Enforce row/column limits before profiling or analysis.
                 validate_dataframe_size(
-                    ingestion_result.dataframe
+                    ingestion_result.dataframe,
+                    resource_limits,
                 )
 
                 # The new dataset was accepted; invalidate dependent results.
@@ -496,7 +521,7 @@ if ingestion_result is None:
 dataframe = ingestion_result.dataframe
 
 try:
-    validate_dataframe_size(dataframe)
+    validate_dataframe_size(dataframe, resource_limits)
 except ValueError as exc:
     clear_dataset_state()
     st.error(f"The stored dataset failed validation: {exc}")
@@ -629,8 +654,8 @@ cleaning_audit = st.session_state.get(
 
 # Validate both versions before quality comparison, analysis or reporting.
 try:
-    validate_dataframe_size(original_dataframe)
-    validate_dataframe_size(cleaned_dataframe)
+    validate_dataframe_size(original_dataframe, resource_limits)
+    validate_dataframe_size(cleaned_dataframe, resource_limits)
 except ValueError as exc:
     st.error(f"Dataset validation failed: {exc}")
     stop_app()
@@ -781,8 +806,8 @@ try:
         workspace_id=selected_workspace_id,
     )
 
-    validate_dataframe_size(original_dataframe)
-    validate_dataframe_size(cleaned_dataframe)
+    validate_dataframe_size(original_dataframe, resource_limits)
+    validate_dataframe_size(cleaned_dataframe, resource_limits)
 
     render_reporting_dashboard(
         original_dataframe=original_dataframe,
