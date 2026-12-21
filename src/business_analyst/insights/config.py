@@ -38,7 +38,7 @@ class InsightSettings:
         )
 
     def validate(self) -> None:
-        if self.provider != "openai_compatible":
+        if self.provider not in {"openai_compatible", "gemini"}:
             raise ValueError(f"Unsupported provider: {self.provider!r}")
         if not self.base_url:
             raise ValueError("INSIGHT_BASE_URL is required.")

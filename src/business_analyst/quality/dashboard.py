@@ -66,14 +66,14 @@ def render_quality_dashboard(
         )
 
         filtered = issues_df[issues_df["Severity"].isin(severity_filter)]
-        st.dataframe(filtered, use_container_width=True, hide_index=True)
+        st.dataframe(filtered, width="stretch", hide_index=True)
 
     if report.schema_errors:
         with st.expander("Pandera schema validation details"):
             st.write(f"{len(report.schema_errors)} schema finding(s)")
             st.dataframe(
                 pd.DataFrame({"Schema validation finding": report.schema_errors}),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
@@ -82,9 +82,9 @@ def render_quality_dashboard(
         if not profile_df.empty:
             st.dataframe(
                 profile_df,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
     with st.expander("Preview original data"):
-        st.dataframe(dataframe.head(100), use_container_width=True)
+        st.dataframe(dataframe.head(100), width="stretch")

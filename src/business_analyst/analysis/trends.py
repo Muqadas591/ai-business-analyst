@@ -27,7 +27,11 @@ def calculate_trend(
             f"Choose one of {sorted(allowed_frequencies)}."
         )
 
-    dates = pd.to_datetime(dataframe[date_column], errors="coerce")
+    dates = pd.to_datetime(
+        dataframe[date_column],
+        errors="coerce",
+        format="mixed",
+    )
     values = dataframe[metric_column]
 
     valid = pd.DataFrame({"date": dates, "value": values})

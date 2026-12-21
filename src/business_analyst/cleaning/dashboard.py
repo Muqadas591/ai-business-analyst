@@ -115,7 +115,7 @@ def render_cleaning_dashboard(
     st.markdown("#### Preview current data")
     st.dataframe(
         st.session_state[cleaned_key].head(20),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -202,7 +202,7 @@ def render_cleaning_dashboard(
     if audit:
         st.dataframe(
             pd.DataFrame(audit),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
         st.download_button(
@@ -218,7 +218,7 @@ def render_cleaning_dashboard(
     st.markdown("#### Cleaned dataset")
     st.dataframe(
         st.session_state[cleaned_key],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 

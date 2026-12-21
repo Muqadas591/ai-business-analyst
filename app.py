@@ -594,7 +594,7 @@ st.subheader("3. Data preview")
 
 st.dataframe(
     dataframe.head(100),
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
 )
 

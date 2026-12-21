@@ -1,3 +1,5 @@
+import warnings
+
 import pandas as pd
 import pytest
 
@@ -93,6 +95,33 @@ def test_monthly_trend_has_period_changes():
     assert result[1]["value"] == 400.0
     assert result[1]["change"] == 100.0
     assert result[1]["change_pct"] == pytest.approx(100 / 3)
+
+
+def test_trend_accepts_mixed_date_formats_without_inference_warning():
+    dataframe = pd.DataFrame(
+        {
+            "date": ["2026-01-05", "Jan 20, 2026", "invalid"],
+            "revenue": [100.0, 200.0, 300.0],
+        }
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        result = calculate_trend(dataframe, "date", "revenue")
+
+    assert len(result) == 1
+    assert result[0]["value"] == 300.0
+
+
+def test_trend_is_empty_when_no_dates_are_valid():
+    dataframe = pd.DataFrame(
+        {
+            "date": ["not a date", None],
+            "revenue": [100.0, 200.0],
+        }
+    )
+
+    assert calculate_trend(dataframe, "date", "revenue") == []
 
 
 def test_correlation_is_association_not_causation():

@@ -49,7 +49,7 @@ def _render_login() -> None:
 
             submitted = st.form_submit_button(
                 "Sign in",
-                use_container_width=True,
+                width="stretch",
             )
 
         if submitted:
@@ -94,7 +94,7 @@ def _render_login() -> None:
 
             submitted = st.form_submit_button(
                 "Create account",
-                use_container_width=True,
+                width="stretch",
             )
 
         if submitted:
@@ -173,7 +173,7 @@ def render_authentication_and_workspace_selector() -> dict:
 
         st.sidebar.caption(f"Signed in as **{user.username}**")
 
-        if st.sidebar.button("Log out", use_container_width=True):
+        if st.sidebar.button("Log out", width="stretch"):
             session.close()
             st.session_state.pop(_AUTH_USER_KEY, None)
             st.session_state.pop("_active_workspace_namespace", None)

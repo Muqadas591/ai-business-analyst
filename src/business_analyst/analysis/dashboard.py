@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -33,6 +35,30 @@ def _format_kpi(kpi: KPIResult) -> str:
     if kpi.format == "currency":
         return f"{kpi.value:,.2f}"
     return f"{kpi.value:,.2f}"
+
+
+def _render_trends(trends: dict[str, list[dict[str, Any]]]) -> None:
+    st.subheader("Time trends")
+    if not trends:
+        st.info("Select both a date column and a numeric trend metric.")
+        return
+
+    trend_key = next(iter(trends))
+    trend_frame = pd.DataFrame(trends[trend_key])
+    required_columns = {"period", "value"}
+    if trend_frame.empty or not required_columns.issubset(trend_frame.columns):
+        st.info("No valid date and metric pairs were found for this trend.")
+        return
+
+    st.dataframe(trend_frame, width="stretch")
+    fig = px.line(
+        trend_frame,
+        x="period",
+        y="value",
+        markers=True,
+        title=trend_key,
+    )
+    st.plotly_chart(fig, width="stretch")
 
 
 def render_analysis_dashboard(
@@ -179,7 +205,7 @@ def render_analysis_dashboard(
     st.subheader("Numeric distributions")
     if result.numeric_profiles:
         profile_frame = pd.DataFrame(result.numeric_profiles).T
-        st.dataframe(profile_frame, use_container_width=True)
+        st.dataframe(profile_frame, width="stretch")
 
         selected_numeric = st.selectbox(
             "Numeric column to visualize",
@@ -194,7 +220,7 @@ def render_analysis_dashboard(
                 title=f"Distribution of {selected_numeric}",
                 labels={"x": selected_numeric, "y": "Count"},
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
     else:
         st.info("No numeric distributions are available.")
 
@@ -206,7 +232,7 @@ def render_analysis_dashboard(
             key=f"{workspace_key}_category_chart",
         )
         category_frame = pd.DataFrame(result.categorical_profiles[selected_category])
-        st.dataframe(category_frame, use_container_width=True)
+        st.dataframe(category_frame, width="stretch")
 
         if not category_frame.empty:
             fig = px.bar(
@@ -215,30 +241,16 @@ def render_analysis_dashboard(
                 y="count",
                 title=f"Most frequent values: {selected_category}",
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
 
-    st.subheader("Time trends")
-    if result.trends:
-        trend_key = next(iter(result.trends))
-        trend_frame = pd.DataFrame(result.trends[trend_key])
-        st.dataframe(trend_frame, use_container_width=True)
-        fig = px.line(
-            trend_frame,
-            x="period",
-            y="value",
-            markers=True,
-            title=trend_key,
-        )
-        st.plotly_chart(fig, use_container_width=True)
-    else:
-        st.info("Select both a date column and a numeric trend metric.")
+    _render_trends(result.trends)
 
     st.subheader("Grouped business summaries")
     if result.grouped_summaries:
         for key, rows in result.grouped_summaries.items():
             st.markdown(f"**{key}**")
             group_frame = pd.DataFrame(rows)
-            st.dataframe(group_frame, use_container_width=True)
+            st.dataframe(group_frame, width="stretch")
             if not group_frame.empty:
                 fig = px.bar(
                     group_frame,
@@ -246,14 +258,14 @@ def render_analysis_dashboard(
                     y="value",
                     title=key,
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
     else:
         st.info("Select a grouping column and a numeric metric.")
 
     st.subheader("Numeric correlations")
     if result.correlations:
         correlation_frame = pd.DataFrame(result.correlations)
-        st.dataframe(correlation_frame, use_container_width=True)
+        st.dataframe(correlation_frame, width="stretch")
 
         matrix = dataframe.select_dtypes(include="number").corr()
         if matrix.shape[0] >= 2:
@@ -266,7 +278,7 @@ def render_analysis_dashboard(
                 zmax=1,
                 title="Pearson correlation matrix",
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch")
     else:
         st.info("At least two numeric columns with sufficient valid data are needed.")
 

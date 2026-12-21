@@ -37,9 +37,18 @@ def validate_report(
     try:
         report = InsightReport.model_validate_json(raw_response)
     except ValidationError as exc:
-        raise InsightValidationError(
-            "The model response did not match the required report schema."
-        ) from exc
+        errors = exc.errors(include_input=False)
+        details = []
+        for error in errors[:5]:
+            location = ".".join(str(part) for part in error["loc"]) or "report"
+            details.append(f"{location} ({error['type']})")
+        error_detail = ", ".join(details)
+        if len(errors) > len(details):
+            error_detail += ", and additional schema errors"
+        message = "The model response did not match the required report schema."
+        if error_detail:
+            message += f" Invalid fields: {error_detail}."
+        raise InsightValidationError(message) from exc
 
     known_ids = {item.evidence_id for item in evidence}
     for insight in report.insights:

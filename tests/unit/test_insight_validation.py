@@ -79,3 +79,14 @@ def test_human_review_cannot_be_disabled(evidence):
 def test_invalid_schema_is_rejected(evidence):
     with pytest.raises(InsightValidationError, match="schema"):
         validate_report('{"executive_summary": "missing required fields"}', evidence)
+
+
+def test_schema_error_reports_field_without_echoing_generated_content(evidence):
+    report = json.loads(make_report())
+    report["executive_summary"] = "PRIVATE-CONTENT"
+
+    with pytest.raises(InsightValidationError) as error:
+        validate_report(json.dumps(report), evidence)
+
+    assert "executive_summary (string_too_short)" in str(error.value)
+    assert "PRIVATE-CONTENT" not in str(error.value)

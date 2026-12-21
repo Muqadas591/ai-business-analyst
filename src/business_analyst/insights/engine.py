@@ -8,6 +8,7 @@ from business_analyst.insights.evidence import build_evidence_packet
 from business_analyst.insights.models import InsightReport
 from business_analyst.insights.prompts import SYSTEM_PROMPT, build_user_prompt
 from business_analyst.insights.providers import (
+    GeminiProvider,
     OpenAICompatibleProvider,
     ProviderError,
 )
@@ -43,25 +44,37 @@ class InsightEngine:
 
         provider = self._provider
         if provider is None:
-            provider = OpenAICompatibleProvider(self._settings)
+            if self._settings.provider == "gemini":
+                provider = GeminiProvider(self._settings)
+            else:
+                provider = OpenAICompatibleProvider(self._settings)
 
         user_prompt = build_user_prompt(
             evidence,
             business_context=business_context,
         )
 
-        try:
-            raw_response = provider.generate(
-                SYSTEM_PROMPT,
-                user_prompt,
-            )
-        except ProviderError:
-            raise
-        except Exception as exc:
-            # Do not expose credentials, prompts, or raw provider internals.
-            raise ProviderError(
-                "Insight generation failed. Check provider configuration "
-                "and service availability."
-            ) from exc
+        def generate_response(system_prompt: str) -> str:
+            try:
+                return provider.generate(system_prompt, user_prompt)
+            except ProviderError:
+                raise
+            except Exception as exc:
+                # Do not expose credentials, prompts, or raw provider internals.
+                raise ProviderError(
+                    "Insight generation failed. Check provider configuration "
+                    "and service availability.",
+                    category="internal",
+                ) from exc
 
-        return validate_report(raw_response, evidence)
+        raw_response = generate_response(SYSTEM_PROMPT)
+        try:
+            return validate_report(raw_response, evidence)
+        except InsightValidationError as exc:
+            retry_prompt = (
+                f"{SYSTEM_PROMPT}\n\n"
+                f"The previous response failed validation: {exc} "
+                "Return a corrected, complete JSON report. Do not include "
+                "Markdown or unsupported numeric claims."
+            )
+            return validate_report(generate_response(retry_prompt), evidence)

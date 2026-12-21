@@ -1,8 +1,9 @@
 """Streamlit interface for AI-generated business insights."""
 
 from __future__ import annotations
-import logging
+
 import json
+import logging
 
 import streamlit as st
 
@@ -11,7 +12,9 @@ from business_analyst.insights.config import InsightSettings
 from business_analyst.insights.engine import InsightEngine
 from business_analyst.insights.providers import ProviderError
 from business_analyst.insights.validation import InsightValidationError
+
 logger = logging.getLogger(__name__)
+
 
 def render_insight_dashboard(
     analysis: AnalysisResult | None,
@@ -69,26 +72,76 @@ def render_insight_dashboard(
         )
 
     except (
-    ValueError,
-    ProviderError,
-    InsightValidationError,
-) as exc:
-    # Log the exception category without exposing its message, which
-    # could contain provider diagnostics or sensitive request details.
+        ValueError,
+        ProviderError,
+        InsightValidationError,
+    ) as exc:
+        status_code = exc.status_code if isinstance(exc, ProviderError) else None
         logger.warning(
-        "AI insight generation failed.",
-        extra={
-            "event": "ai_insight_generation_failed",
-            "error_type": type(exc).__name__,
-        },
-    )
+            "AI insight generation failed (%s).",
+            type(exc).__name__,
+            extra={
+                "event": "ai_insight_generation_failed",
+                "status_code": status_code,
+                "error_category": (
+                    exc.category if isinstance(exc, ProviderError) else None
+                ),
+            },
+        )
 
-    st.error(
-        "AI insights could not be generated. The provider may be "
-        "unavailable, or the response may not have passed validation. "
-        "Please try again."
-    )
-    return
+        if isinstance(exc, ProviderError) and status_code == 401:
+            detail = (
+                "The provider rejected the credentials (HTTP 401). Check that "
+                "INSIGHT_API_KEY is active for the configured provider and that "
+                "INSIGHT_PROVIDER and INSIGHT_BASE_URL match."
+            )
+        elif isinstance(exc, ProviderError) and status_code == 403:
+            detail = (
+                "The provider denied this request. Check account permissions "
+                "and access to the configured model."
+            )
+        elif isinstance(exc, ProviderError) and status_code == 429:
+            detail = "The provider rate limit or quota has been reached."
+        elif isinstance(exc, ProviderError) and status_code == 503:
+            detail = (
+                "The AI provider is temporarily unavailable or overloaded "
+                "(HTTP 503). Wait briefly before retrying."
+            )
+        elif isinstance(exc, ProviderError) and status_code is not None:
+            detail = (
+                f"The AI provider returned HTTP {status_code}. Check provider "
+                "status and the configured model."
+            )
+        elif isinstance(exc, ProviderError) and exc.category == "timeout":
+            detail = (
+                "The provider request timed out, even after an automatic retry. "
+                "Check network access and try again shortly."
+            )
+        elif isinstance(exc, ProviderError) and exc.category == "connection":
+            detail = (
+                "The app could not connect to the provider after an automatic "
+                "retry. Check network access to the provider."
+            )
+        elif isinstance(exc, ProviderError) and exc.category == "invalid_response":
+            detail = (
+                "The provider responded, but its response could not be used. "
+                "Check the configured model and try again."
+            )
+        elif isinstance(exc, ProviderError):
+            detail = (
+                "The AI provider could not be reached or returned an invalid "
+                "response. Check the endpoint and network connection."
+            )
+        elif isinstance(exc, InsightValidationError):
+            detail = f"The model response failed report validation: {exc}"
+        else:
+            detail = (
+                "The AI provider configuration is invalid. Check the INSIGHT_* "
+                "settings in your environment."
+            )
+
+        st.error(f"AI insights could not be generated. {detail} Please try again.")
+        return
 
     # Save the successfully generated, validated InsightReport object.
     # Reporting dashboards can reuse this object without another LLM call.

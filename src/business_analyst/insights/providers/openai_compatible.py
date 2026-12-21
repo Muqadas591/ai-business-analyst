@@ -2,13 +2,34 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import httpx
 
 from business_analyst.insights.config import InsightSettings
 
+ProviderErrorCategory = Literal[
+    "timeout",
+    "http_status",
+    "connection",
+    "invalid_response",
+    "internal",
+]
+
 
 class ProviderError(RuntimeError):
     """Safe application-level provider error."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        category: ProviderErrorCategory | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.category = category
 
 
 class OpenAICompatibleProvider:
@@ -31,6 +52,7 @@ class OpenAICompatibleProvider:
             ],
             "temperature": 0.1,
             "max_tokens": self._settings.max_output_tokens,
+            "response_format": {"type": "json_object"},
         }
 
         try:
@@ -59,7 +81,9 @@ class OpenAICompatibleProvider:
         except httpx.HTTPStatusError as exc:
             # Do not include response bodies: they may contain sensitive data.
             raise ProviderError(
-                f"The hosted insight provider returned HTTP {exc.response.status_code}."
+                "The hosted insight provider returned "
+                f"HTTP {exc.response.status_code}.",
+                status_code=exc.response.status_code,
             ) from exc
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError(
